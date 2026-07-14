@@ -144,7 +144,9 @@ export function AddRoundScreen({ navigation, route }: Props) {
     setScore(activePlayerId, String(points), kind);
     const idx = activeIds.indexOf(activePlayerId);
     if (idx >= 0 && idx < activeIds.length - 1) {
-      setActivePlayerId(activeIds[idx + 1]);
+      const nextId = activeIds[idx + 1];
+      setActivePlayerId(nextId);
+      scrollToPlayer(nextId);
     }
   };
 
@@ -232,13 +234,6 @@ export function AddRoundScreen({ navigation, route }: Props) {
             ))}
         </View>
 
-        {!locked && (
-          <>
-            <Text style={[typography.caption, styles.mt]}>Shortcuts</Text>
-            <ShortcutBar gameType={game.type} onSelect={applyShortcut} />
-          </>
-        )}
-
         {activeIds.map((id) => {
           const d =
             drafts[id] ?? { pointsText: '', kind: 'normal' as ScoreKind };
@@ -246,43 +241,51 @@ export function AddRoundScreen({ navigation, route }: Props) {
           return (
             <View
               key={id}
-              style={[styles.scoreRow, selected && styles.scoreRowActive]}
+              style={[styles.scoreBlock, selected && styles.scoreRowActive]}
               onLayout={(e) => {
                 rowY.current[id] = e.nativeEvent.layout.y;
               }}
             >
-              <PrimaryButton
-                title={playersById[id]?.name ?? '?'}
-                variant={selected ? 'primary' : 'secondary'}
-                disabled={locked}
-                onPress={() => setActivePlayerId(id)}
-                style={styles.nameBtn}
-              />
-              <TextInput
-                style={[
-                  styles.scoreInput,
-                  { backgroundColor: cellColor(d.kind) },
-                ]}
-                keyboardType="number-pad"
-                inputMode="numeric"
-                editable={!locked}
-                value={d.pointsText}
-                onFocus={() => {
-                  setActivePlayerId(id);
-                  scrollToPlayer(id);
-                }}
-                onChangeText={(t) => {
-                  const cleaned = digitsOnly(t);
-                  let kind = d.kind;
-                  const n = parseInt(cleaned, 10);
-                  if (cleaned === '' || n > 0) {
-                    if (kind === 'show') kind = 'normal';
-                  }
-                  if (cleaned !== '' && n === 0) kind = 'show';
-                  setScore(id, cleaned, kind);
-                }}
-                placeholder="0"
-              />
+              <View style={styles.scoreRow}>
+                <PrimaryButton
+                  title={playersById[id]?.name ?? '?'}
+                  variant={selected ? 'primary' : 'secondary'}
+                  disabled={locked}
+                  onPress={() => {
+                    setActivePlayerId(id);
+                    scrollToPlayer(id);
+                  }}
+                  style={styles.nameBtn}
+                />
+                <TextInput
+                  style={[
+                    styles.scoreInput,
+                    { backgroundColor: cellColor(d.kind) },
+                  ]}
+                  keyboardType="number-pad"
+                  inputMode="numeric"
+                  editable={!locked}
+                  value={d.pointsText}
+                  onFocus={() => {
+                    setActivePlayerId(id);
+                    scrollToPlayer(id);
+                  }}
+                  onChangeText={(t) => {
+                    const cleaned = digitsOnly(t);
+                    let kind = d.kind;
+                    const n = parseInt(cleaned, 10);
+                    if (cleaned === '' || n > 0) {
+                      if (kind === 'show') kind = 'normal';
+                    }
+                    if (cleaned !== '' && n === 0) kind = 'show';
+                    setScore(id, cleaned, kind);
+                  }}
+                  placeholder="0"
+                />
+              </View>
+              {!locked && selected && (
+                <ShortcutBar gameType={game.type} onSelect={applyShortcut} />
+              )}
             </View>
           );
         })}
@@ -322,16 +325,19 @@ const styles = StyleSheet.create({
   },
   chip: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
   mt: { marginTop: spacing.lg },
-  scoreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+  scoreBlock: {
     marginTop: spacing.sm,
     padding: spacing.sm,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
+    gap: spacing.sm,
+  },
+  scoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   scoreRowActive: {
     borderColor: colors.accent,
