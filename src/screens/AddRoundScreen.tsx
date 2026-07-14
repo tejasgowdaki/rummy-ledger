@@ -1,6 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { JokerPicker } from '../components/JokerPicker';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ShortcutBar } from '../components/ShortcutBar';
 import { useAppStore } from '../context/AppStore';
@@ -18,7 +21,6 @@ import {
   isDoubledRound,
   kindForShortcut,
   pointsForShortcut,
-  requiresJoker,
   RoundScore,
   ScoreKind,
   scoringPlayerIds,
@@ -41,6 +43,11 @@ function digitsOnly(text: string): string {
 }
 
 export function AddRoundScreen({ navigation, route }: Props) {
+  const headerHeight = useHeaderHeight();
+  const scrollRef = useRef<ScrollView>(null);
+  const rowY = useRef<Record<string, number>>({});
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
   const { gameId, roundId, readOnly } = route.params;
   const { games, players, addRound, updateRound } = useAppStore();
   const game = games.find((g) => g.id === gameId);
@@ -63,7 +70,6 @@ export function AddRoundScreen({ navigation, route }: Props) {
     : '';
 
   const [dealerId, setDealerId] = useState(defaultDealer);
-  const [joker, setJoker] = useState(existing?.joker ?? '');
   const [activePlayerId, setActivePlayerId] = useState(activeIds[0] ?? '');
   const [drafts, setDrafts] = useState<Record<string, DraftScore>>(() => {
     const init: Record<string, DraftScore> = {};
@@ -82,6 +88,21 @@ export function AddRoundScreen({ navigation, route }: Props) {
     [players],
   );
 
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
   if (!game) {
     return (
       <View style={styles.center}>
@@ -90,7 +111,6 @@ export function AddRoundScreen({ navigation, route }: Props) {
     );
   }
 
-  const needsJoker = requiresJoker(game.type, roundNumber);
   const doubled = isDoubledRound(game.type, roundNumber);
   const locked = !!readOnly || game.status !== 'active';
 
@@ -99,6 +119,17 @@ export function AddRoundScreen({ navigation, route }: Props) {
       ...prev,
       [playerId]: { pointsText, kind },
     }));
+  };
+
+  const scrollToPlayer = (playerId: string) => {
+    const y = rowY.current[playerId];
+    if (y == null) return;
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, y - spacing.lg),
+        animated: true,
+      });
+    }, Platform.OS === 'ios' ? 50 : 120);
   };
 
   const applyShortcut = (shortcut: 'S' | 'D' | 'MD' | 'B') => {
@@ -138,7 +169,6 @@ export function AddRoundScreen({ navigation, route }: Props) {
       roundNumber,
       playerIds: activeIds,
       scores,
-      joker: needsJoker ? joker : null,
       settings: game.settingsSnapshot,
     });
 
@@ -150,7 +180,7 @@ export function AddRoundScreen({ navigation, route }: Props) {
     const payload = {
       id: existing?.id ?? createId(),
       dealerId,
-      joker: needsJoker ? joker.trim() : null,
+      joker: null,
       scores,
     };
 
@@ -163,104 +193,115 @@ export function AddRoundScreen({ navigation, route }: Props) {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={typography.subtitle}>Round {roundNumber}</Text>
-      {doubled && (
-        <Text style={styles.banner}>
-          Doubled round — no joker; enter final (doubled) scores. Book max{' '}
-          {game.settingsSnapshot.secretSeven.bookMax * 2}.
-        </Text>
-      )}
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={headerHeight}
+    >
+      <ScrollView
+        ref={scrollRef}
+        style={styles.screen}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: spacing.xl * 2 + keyboardHeight },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <Text style={typography.subtitle}>Round {roundNumber}</Text>
+        {doubled && (
+          <Text style={styles.banner}>
+            Doubled round — enter final (doubled) scores. Book max{' '}
+            {game.settingsSnapshot.secretSeven.bookMax * 2}.
+          </Text>
+        )}
 
-      <Text style={typography.caption}>Dealer</Text>
-      <View style={styles.chipRow}>
-        {game.playerIds
-          .filter((id) => !game.eliminatedIds.includes(id) || id === dealerId)
-          .map((id) => (
-            <PrimaryButton
+        <Text style={typography.caption}>Dealer</Text>
+        <View style={styles.chipRow}>
+          {game.playerIds
+            .filter((id) => !game.eliminatedIds.includes(id) || id === dealerId)
+            .map((id) => (
+              <PrimaryButton
+                key={id}
+                title={playersById[id]?.name ?? '?'}
+                variant={dealerId === id ? 'primary' : 'secondary'}
+                disabled={locked}
+                onPress={() => setDealerId(id)}
+                style={styles.chip}
+              />
+            ))}
+        </View>
+
+        {!locked && (
+          <>
+            <Text style={[typography.caption, styles.mt]}>Shortcuts</Text>
+            <ShortcutBar gameType={game.type} onSelect={applyShortcut} />
+          </>
+        )}
+
+        {activeIds.map((id) => {
+          const d =
+            drafts[id] ?? { pointsText: '', kind: 'normal' as ScoreKind };
+          const selected = activePlayerId === id;
+          return (
+            <View
               key={id}
-              title={playersById[id]?.name ?? '?'}
-              variant={dealerId === id ? 'primary' : 'secondary'}
-              disabled={locked}
-              onPress={() => setDealerId(id)}
-              style={styles.chip}
-            />
-          ))}
-      </View>
-
-      {needsJoker && (
-        <>
-          <Text style={typography.caption}>Joker</Text>
-          <JokerPicker
-            value={joker}
-            onChange={setJoker}
-            disabled={locked}
-          />
-        </>
-      )}
-
-      {!locked && (
-        <>
-          <Text style={[typography.caption, styles.mt]}>Shortcuts</Text>
-          <ShortcutBar gameType={game.type} onSelect={applyShortcut} />
-        </>
-      )}
-
-      {activeIds.map((id) => {
-        const d = drafts[id] ?? { pointsText: '', kind: 'normal' as ScoreKind };
-        const selected = activePlayerId === id;
-        return (
-          <View
-            key={id}
-            style={[styles.scoreRow, selected && styles.scoreRowActive]}
-          >
-            <PrimaryButton
-              title={playersById[id]?.name ?? '?'}
-              variant={selected ? 'primary' : 'secondary'}
-              disabled={locked}
-              onPress={() => setActivePlayerId(id)}
-              style={styles.nameBtn}
-            />
-            <TextInput
-              style={[
-                styles.scoreInput,
-                { backgroundColor: cellColor(d.kind) },
-              ]}
-              keyboardType="number-pad"
-              inputMode="numeric"
-              editable={!locked}
-              value={d.pointsText}
-              onFocus={() => setActivePlayerId(id)}
-              onChangeText={(t) => {
-                const cleaned = digitsOnly(t);
-                let kind = d.kind;
-                const n = parseInt(cleaned, 10);
-                if (cleaned === '' || n > 0) {
-                  if (kind === 'show') kind = 'normal';
-                }
-                if (cleaned !== '' && n === 0) kind = 'show';
-                setScore(id, cleaned, kind);
+              style={[styles.scoreRow, selected && styles.scoreRowActive]}
+              onLayout={(e) => {
+                rowY.current[id] = e.nativeEvent.layout.y;
               }}
-              placeholder="0"
-            />
-          </View>
-        );
-      })}
+            >
+              <PrimaryButton
+                title={playersById[id]?.name ?? '?'}
+                variant={selected ? 'primary' : 'secondary'}
+                disabled={locked}
+                onPress={() => setActivePlayerId(id)}
+                style={styles.nameBtn}
+              />
+              <TextInput
+                style={[
+                  styles.scoreInput,
+                  { backgroundColor: cellColor(d.kind) },
+                ]}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                editable={!locked}
+                value={d.pointsText}
+                onFocus={() => {
+                  setActivePlayerId(id);
+                  scrollToPlayer(id);
+                }}
+                onChangeText={(t) => {
+                  const cleaned = digitsOnly(t);
+                  let kind = d.kind;
+                  const n = parseInt(cleaned, 10);
+                  if (cleaned === '' || n > 0) {
+                    if (kind === 'show') kind = 'normal';
+                  }
+                  if (cleaned !== '' && n === 0) kind = 'show';
+                  setScore(id, cleaned, kind);
+                }}
+                placeholder="0"
+              />
+            </View>
+          );
+        })}
 
-      {!locked && (
-        <PrimaryButton
-          title={existing ? 'Save changes' : 'Save round'}
-          onPress={onSave}
-          style={styles.mt}
-        />
-      )}
-    </ScrollView>
+        {!locked && (
+          <PrimaryButton
+            title={existing ? 'Save changes' : 'Save round'}
+            onPress={onSave}
+            style={styles.mt}
+          />
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, paddingBottom: spacing.xl * 2 },
+  content: { padding: spacing.lg },
   center: {
     flex: 1,
     alignItems: 'center',

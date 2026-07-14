@@ -18,14 +18,8 @@ type Props = {
   onRoundPress?: (roundId: string) => void;
 };
 
-const LABEL_WIDTH = 64;
+const LABEL_WIDTH = 48;
 const MIN_PLAYER_WIDTH = 56;
-
-function formatJoker(joker: string | null): string {
-  if (!joker) return '';
-  if (joker === 'Joker') return 'Jk';
-  return joker;
-}
 
 export function ScoreTable({ game, playersById, onRoundPress }: Props) {
   const [tableWidth, setTableWidth] = useState(0);
@@ -80,10 +74,6 @@ export function ScoreTable({ game, playersById, onRoundPress }: Props) {
         const scoreMap = Object.fromEntries(
           round.scores.map((s) => [s.playerId, s]),
         ) as Record<string, RoundScore>;
-        const jokerLabel = formatJoker(round.joker);
-        const roundLabel = jokerLabel
-          ? `${index + 1} (${jokerLabel})`
-          : `${index + 1}`;
         return (
           <View key={round.id} style={styles.row}>
             <Pressable
@@ -91,7 +81,7 @@ export function ScoreTable({ game, playersById, onRoundPress }: Props) {
               onPress={() => onRoundPress?.(round.id)}
             >
               <Text style={styles.link} numberOfLines={1}>
-                {roundLabel}
+                {index + 1}
               </Text>
             </Pressable>
             {game.playerIds.map((id) => {

@@ -74,7 +74,6 @@ describe('validateRoundScores', () => {
       type: 'secret_seven',
       roundNumber: 2,
       playerIds: ['a', 'b'],
-      joker: 'K',
       settings,
       scores: [
         { playerId: 'a', points: 10, kind: 'normal' },
@@ -89,7 +88,6 @@ describe('validateRoundScores', () => {
       type: 'secret_seven',
       roundNumber: 2,
       playerIds: ['a', 'b'],
-      joker: 'K',
       settings,
       scores: [
         { playerId: 'a', points: 0, kind: 'show' },
@@ -97,21 +95,6 @@ describe('validateRoundScores', () => {
       ],
     });
     expect(err).toBe('drop_not_allowed');
-  });
-
-  it('requires joker on middle secret seven rounds', () => {
-    const err = validateRoundScores({
-      type: 'secret_seven',
-      roundNumber: 1,
-      playerIds: ['a', 'b'],
-      joker: null,
-      settings,
-      scores: [
-        { playerId: 'a', points: 0, kind: 'show' },
-        { playerId: 'b', points: 40, kind: 'normal' },
-      ],
-    });
-    expect(err).toBeNull();
   });
 });
 

@@ -10,6 +10,9 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.rummyledger.app",
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

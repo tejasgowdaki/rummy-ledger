@@ -1,4 +1,4 @@
-import { allowsDrop, bookMaxForRound, requiresJoker } from './rules';
+import { allowsDrop, bookMaxForRound } from './rules';
 import { GameType, RoundScore, ScoreKind, Settings } from './types';
 
 export type RoundValidationError =
@@ -7,7 +7,6 @@ export type RoundValidationError =
   | 'multiple_show'
   | 'non_show_must_be_positive'
   | 'show_must_be_zero'
-  | 'joker_required'
   | 'drop_not_allowed'
   | 'book_exceeds_max'
   | 'points_invalid';
@@ -17,18 +16,13 @@ export function validateRoundScores(params: {
   roundNumber: number;
   playerIds: string[];
   scores: RoundScore[];
-  joker: string | null;
   settings: Settings;
 }): RoundValidationError | null {
-  const { type, roundNumber, playerIds, scores, joker, settings } = params;
+  const { type, roundNumber, playerIds, scores, settings } = params;
 
   if (scores.length !== playerIds.length) return 'missing_scores';
   for (const id of playerIds) {
     if (!scores.find((s) => s.playerId === id)) return 'missing_scores';
-  }
-
-  if (requiresJoker(type, roundNumber) && (!joker || !joker.trim())) {
-    return 'joker_required';
   }
 
   if (!allowsDrop(type)) {
@@ -72,8 +66,6 @@ export function validationMessage(error: RoundValidationError): string {
       return 'All non-show scores must be positive.';
     case 'show_must_be_zero':
       return 'Show must be 0 points.';
-    case 'joker_required':
-      return 'Enter the joker for this round.';
     case 'drop_not_allowed':
       return 'Drop is not allowed in Secret Seven.';
     case 'book_exceeds_max':

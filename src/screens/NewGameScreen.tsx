@@ -65,9 +65,10 @@ export function NewGameScreen({ navigation, route }: Props) {
       ? [
           '7 rounds total',
           `Book max ${settings.secretSeven.bookMax} (×2 on rounds 1 & 7)`,
-          'No joker on rounds 1 & 7; scores count double',
+          'Rounds 1 & 7: scores count double',
           'No drop / mid-drop',
           'Last listed player deals round 1',
+          'Settings are locked after the game starts',
         ]
       : [
           'Unlimited rounds',
@@ -80,6 +81,7 @@ export function NewGameScreen({ navigation, route }: Props) {
             ? 'Re-entry at max of remaining + 1'
             : 'Re-entry at max of remaining players',
           'Last listed player deals round 1',
+          'Settings are locked after the game starts',
         ];
 
   return (

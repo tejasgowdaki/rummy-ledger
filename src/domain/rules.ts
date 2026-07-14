@@ -6,11 +6,6 @@ export function isDoubledRound(type: GameType, roundNumber: number): boolean {
   return roundNumber === 1 || roundNumber === SECRET_SEVEN_ROUNDS;
 }
 
-export function requiresJoker(type: GameType, roundNumber: number): boolean {
-  if (type === 'jackpot') return true;
-  return !isDoubledRound(type, roundNumber);
-}
-
 export function bookMaxForRound(
   type: GameType,
   roundNumber: number,

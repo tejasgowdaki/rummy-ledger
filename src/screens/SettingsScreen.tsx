@@ -55,6 +55,10 @@ export function SettingsScreen(_props: Props) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.notice}>
+        These defaults apply only to new games. Games already created keep their
+        own locked settings.
+      </Text>
       <Text style={typography.subtitle}>Secret Seven</Text>
       <NumField
         label="Book / max points per round (doubled rounds use ×2)"
@@ -138,6 +142,12 @@ export function SettingsScreen(_props: Props) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, paddingBottom: spacing.xl * 2 },
+  notice: {
+    ...typography.caption,
+    backgroundColor: colors.accentSoft,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
   section: { marginTop: spacing.xl },
   field: { marginTop: spacing.md },
   input: {

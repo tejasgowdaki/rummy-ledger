@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -201,9 +200,37 @@ export function GameBoardScreen({ navigation, route }: Props) {
         </Text>
       )}
 
-      <Pressable onPress={() => navigation.navigate('Settings')}>
-        <Text style={styles.link}>Game settings</Text>
-      </Pressable>
+      <View style={styles.lockedBox}>
+        <Text style={typography.subtitle}>Locked settings</Text>
+        <Text style={typography.caption}>
+          Fixed when this game was created. Changing Settings won’t affect it.
+        </Text>
+        {game.type === 'secret_seven' ? (
+          <Text style={[typography.body, styles.lockedLine]}>
+            Book max {game.settingsSnapshot.secretSeven.bookMax} (×2 on rounds 1
+            & 7)
+          </Text>
+        ) : (
+          <>
+            <Text style={[typography.body, styles.lockedLine]}>
+              Max {game.settingsSnapshot.jackpot.maxPoints} · Drop{' '}
+              {game.settingsSnapshot.jackpot.drop} · Mid{' '}
+              {game.settingsSnapshot.jackpot.midDrop} · Book{' '}
+              {game.settingsSnapshot.jackpot.book}
+            </Text>
+            <Text style={[typography.body, styles.lockedLine]}>
+              {game.settingsSnapshot.jackpot.advanceDealerOnEliminatedNext
+                ? 'Dealer advances if next is eliminated'
+                : 'Dealer stays if next is eliminated'}
+            </Text>
+            <Text style={[typography.body, styles.lockedLine]}>
+              {game.settingsSnapshot.jackpot.reentryExtraPoint
+                ? 'Re-entry at max of remaining + 1'
+                : 'Re-entry at max of remaining'}
+            </Text>
+          </>
+        )}
+      </View>
     </ScrollView>
   );
 }
@@ -249,10 +276,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   hint: { marginTop: spacing.md },
-  link: {
+  lockedBox: {
     marginTop: spacing.lg,
-    color: colors.accent,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
+    backgroundColor: colors.accentSoft,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  lockedLine: {
+    marginTop: spacing.xs,
   },
 });
