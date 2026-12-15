@@ -8,12 +8,13 @@ import {
   View,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { IconButton } from '../components/IconButton';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScoreTable } from '../components/ScoreTable';
 import { useAppStore } from '../context/AppStore';
-import { canAddRound, dealerForUpcomingRound } from '../domain';
+import { canAddRound, dealerForUpcomingRound, nextActiveAfter } from '../domain';
 import { RootStackParamList } from '../navigation/types';
-import { gameTypeLabel } from '../theme/helpers';
+import { byPlayerName } from '../theme/helpers';
 import { colors, spacing, typography } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GameBoard'>;
@@ -47,8 +48,14 @@ export function GameBoardScreen({ navigation, route }: Props) {
     );
   }
 
-  const nextDealerId = dealerForUpcomingRound(game, game.settingsSnapshot);
-  const nextDealer = playersById[nextDealerId]?.name ?? '?';
+  const dealerId = dealerForUpcomingRound(game, game.settingsSnapshot);
+  const dealerName = playersById[dealerId]?.name ?? '?';
+  const nextId = nextActiveAfter(
+    game.playerIds,
+    game.eliminatedIds,
+    dealerId,
+  );
+  const nextName = nextId ? (playersById[nextId]?.name ?? '?') : null;
   const eliminated = game.eliminatedIds
     .map((id) => playersById[id]?.name)
     .filter(Boolean);
@@ -62,6 +69,32 @@ export function GameBoardScreen({ navigation, route }: Props) {
     if (trimmed !== game.name) {
       await renameGame(gameId, trimmed);
     }
+  };
+
+  const showLockedSettings = () => {
+    const lines =
+      game.type === 'secret_seven'
+        ? [
+            `Book max ${game.settingsSnapshot.secretSeven.bookMax} (×2 on rounds 1 & 7)`,
+            'After 6 rounds, R = floor((next higher total − yours) / 2)',
+          ]
+        : [
+            `Max ${game.settingsSnapshot.jackpot.maxPoints} · Drop ${game.settingsSnapshot.jackpot.drop} · Mid ${game.settingsSnapshot.jackpot.midDrop} · Book ${game.settingsSnapshot.jackpot.book}`,
+            game.settingsSnapshot.jackpot.advanceDealerOnEliminatedNext
+              ? 'Dealer advances if next is eliminated'
+              : 'Dealer stays if next is eliminated',
+            game.settingsSnapshot.jackpot.reentryExtraPoint
+              ? 'Re-entry at max of remaining + 1'
+              : 'Re-entry at max of remaining',
+          ];
+    Alert.alert(
+      'Locked settings',
+      [
+        'Fixed when this game was created. Changing Settings won’t affect it.',
+        '',
+        ...lines,
+      ].join('\n'),
+    );
   };
 
   const onRoundPress = (roundId: string) => {
@@ -112,30 +145,22 @@ export function GameBoardScreen({ navigation, route }: Props) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <TextInput
-        style={styles.nameInput}
-        value={nameDraft}
-        onChangeText={setNameDraft}
-        onBlur={saveName}
-        onSubmitEditing={saveName}
-        autoCapitalize="none"
-      />
-      <Text style={typography.caption}>
-        {gameTypeLabel(game.type)} ·{' '}
-        {game.status === 'active' ? 'In progress' : 'Finished'} · Round{' '}
-        {game.rounds.length}
-        {game.type === 'secret_seven' ? ' / 7' : ''}
-      </Text>
-      {game.status === 'active' && (
-        <Text style={[typography.body, styles.dealer]}>
-          Next dealer: {nextDealer}
-        </Text>
-      )}
-      {eliminated.length > 0 && (
-        <Text style={typography.caption}>
-          Eliminated: {eliminated.join(', ')}
-        </Text>
-      )}
+      <View style={styles.nameRow}>
+        <TextInput
+          style={styles.nameInput}
+          value={nameDraft}
+          onChangeText={setNameDraft}
+          onBlur={saveName}
+          onSubmitEditing={saveName}
+          autoCapitalize="none"
+        />
+        <IconButton
+          name="information-circle-outline"
+          onPress={showLockedSettings}
+          color={colors.muted}
+          size={24}
+        />
+      </View>
 
       <View style={styles.tableWrap}>
         <ScoreTable
@@ -146,52 +171,28 @@ export function GameBoardScreen({ navigation, route }: Props) {
       </View>
 
       {game.status === 'active' && (
-        <View style={styles.actions}>
-          <PrimaryButton
-            title="Add round"
-            disabled={!canAddRound(game)}
-            onPress={() => navigation.navigate('AddRound', { gameId })}
-          />
-          {game.type === 'jackpot' && (
-            <>
-              <PrimaryButton
-                title="Re-entry"
-                variant="secondary"
-                onPress={onReentryPress}
-              />
-              {showReentry && (
-                <View style={styles.reentryBox}>
-                  <Text style={typography.caption}>Choose player to re-enter</Text>
-                  <View style={styles.reentryRow}>
-                    {game.eliminatedIds.map((id) => (
-                      <PrimaryButton
-                        key={id}
-                        title={playersById[id]?.name ?? id}
-                        onPress={() => chooseReentry(id)}
-                        style={styles.reentryChip}
-                      />
-                    ))}
-                  </View>
-                  <PrimaryButton
-                    title="Cancel"
-                    variant="secondary"
-                    onPress={() => setShowReentry(false)}
-                  />
-                </View>
-              )}
-            </>
+        <View style={styles.dealerRow}>
+          <View style={styles.dealerGroup}>
+            <Text style={styles.dealerLabel}>Dealer</Text>
+            <View style={styles.dealerChip}>
+              <Text style={styles.dealerValue}>{dealerName}</Text>
+            </View>
+          </View>
+          {nextName && (
+            <View style={styles.dealerGroup}>
+              <Text style={styles.dealerLabel}>Next</Text>
+              <View style={styles.dealerChip}>
+                <Text style={styles.dealerValue}>{nextName}</Text>
+              </View>
+            </View>
           )}
-          <PrimaryButton
-            title="Finish game"
-            variant="secondary"
-            onPress={() => {
-              Alert.alert('Finish game', 'Mark this game as finished?', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Finish', onPress: () => finishGame(gameId) },
-              ]);
-            }}
-          />
         </View>
+      )}
+
+      {eliminated.length > 0 && (
+        <Text style={[typography.caption, styles.eliminated]}>
+          Eliminated: {eliminated.join(', ')}
+        </Text>
       )}
 
       {game.rounds.length > 0 && (
@@ -200,37 +201,65 @@ export function GameBoardScreen({ navigation, route }: Props) {
         </Text>
       )}
 
-      <View style={styles.lockedBox}>
-        <Text style={typography.subtitle}>Locked settings</Text>
-        <Text style={typography.caption}>
-          Fixed when this game was created. Changing Settings won’t affect it.
-        </Text>
-        {game.type === 'secret_seven' ? (
-          <Text style={[typography.body, styles.lockedLine]}>
-            Book max {game.settingsSnapshot.secretSeven.bookMax} (×2 on rounds 1
-            & 7)
-          </Text>
-        ) : (
-          <>
-            <Text style={[typography.body, styles.lockedLine]}>
-              Max {game.settingsSnapshot.jackpot.maxPoints} · Drop{' '}
-              {game.settingsSnapshot.jackpot.drop} · Mid{' '}
-              {game.settingsSnapshot.jackpot.midDrop} · Book{' '}
-              {game.settingsSnapshot.jackpot.book}
-            </Text>
-            <Text style={[typography.body, styles.lockedLine]}>
-              {game.settingsSnapshot.jackpot.advanceDealerOnEliminatedNext
-                ? 'Dealer advances if next is eliminated'
-                : 'Dealer stays if next is eliminated'}
-            </Text>
-            <Text style={[typography.body, styles.lockedLine]}>
-              {game.settingsSnapshot.jackpot.reentryExtraPoint
-                ? 'Re-entry at max of remaining + 1'
-                : 'Re-entry at max of remaining'}
-            </Text>
-          </>
-        )}
-      </View>
+      {game.status === 'active' && (
+        <View style={styles.actions}>
+          <View style={styles.actionRow}>
+            <PrimaryButton
+              title="Add round"
+              disabled={!canAddRound(game)}
+              onPress={() => navigation.navigate('AddRound', { gameId })}
+              style={styles.actionBtn}
+            />
+            {game.type === 'jackpot' && (
+              <PrimaryButton
+                title="Re-entry"
+                variant="secondary"
+                onPress={onReentryPress}
+                style={styles.actionBtn}
+              />
+            )}
+            <PrimaryButton
+              title="Finish"
+              variant="secondary"
+              onPress={() => {
+                Alert.alert('Finish game', 'Mark this game as finished?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Finish', onPress: () => finishGame(gameId) },
+                ]);
+              }}
+              style={styles.actionBtn}
+            />
+          </View>
+          {game.type === 'jackpot' && showReentry && (
+            <View style={styles.reentryBox}>
+              <Text style={typography.caption}>Choose player to re-enter</Text>
+              <View style={styles.reentryRow}>
+                {game.eliminatedIds
+                  .slice()
+                  .sort((a, b) =>
+                    byPlayerName(
+                      { name: playersById[a]?.name ?? '' },
+                      { name: playersById[b]?.name ?? '' },
+                    ),
+                  )
+                  .map((id) => (
+                    <PrimaryButton
+                      key={id}
+                      title={playersById[id]?.name ?? id}
+                      onPress={() => chooseReentry(id)}
+                      style={styles.reentryChip}
+                    />
+                  ))}
+              </View>
+              <PrimaryButton
+                title="Cancel"
+                variant="secondary"
+                onPress={() => setShowReentry(false)}
+              />
+            </View>
+          )}
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -244,14 +273,46 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.bg,
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
   nameInput: {
     ...typography.title,
+    flex: 1,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     paddingVertical: spacing.xs,
-    marginBottom: spacing.xs,
   },
-  dealer: { marginTop: spacing.sm, fontWeight: '600' },
+  dealerRow: {
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  eliminated: { marginTop: spacing.sm },
+  dealerGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  dealerLabel: {
+    ...typography.caption,
+    fontWeight: '600',
+  },
+  dealerChip: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 6,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+  },
+  dealerValue: {
+    ...typography.body,
+    fontWeight: '600',
+  },
   tableWrap: {
     marginTop: spacing.lg,
     borderWidth: 1,
@@ -260,7 +321,15 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     overflow: 'hidden',
   },
-  actions: { marginTop: spacing.lg, gap: spacing.sm },
+  actions: { marginTop: spacing.md, gap: spacing.sm },
+  actionRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  actionBtn: {
+    flex: 1,
+    paddingHorizontal: spacing.sm,
+  },
   reentryBox: {
     backgroundColor: colors.accentSoft,
     padding: spacing.md,
@@ -276,13 +345,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   hint: { marginTop: spacing.md },
-  lockedBox: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.accentSoft,
-    padding: spacing.md,
-    gap: spacing.xs,
-  },
-  lockedLine: {
-    marginTop: spacing.xs,
-  },
 });

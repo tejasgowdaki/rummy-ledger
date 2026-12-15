@@ -164,6 +164,17 @@ export function dealerForUpcomingRound(game: Game, settings: Settings): string {
   );
 }
 
+export function nextActiveAfter(
+  playerIds: string[],
+  eliminatedIds: string[],
+  fromId: string,
+): string | null {
+  const active = new Set(activePlayerIds(playerIds, eliminatedIds));
+  const fromIndex = playerIds.indexOf(fromId);
+  if (fromIndex < 0) return null;
+  return nextInOrder(playerIds, fromIndex, active);
+}
+
 export function scoringPlayerIds(game: Game): string[] {
   return activePlayerIds(game.playerIds, game.eliminatedIds);
 }

@@ -28,7 +28,7 @@ import {
   validationMessage,
 } from '../domain';
 import { RootStackParamList } from '../navigation/types';
-import { cellColor } from '../theme/helpers';
+import { cellColor, byPlayerName } from '../theme/helpers';
 import { colors, spacing, typography } from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AddRound'>;
@@ -46,6 +46,7 @@ export function AddRoundScreen({ navigation, route }: Props) {
   const headerHeight = useHeaderHeight();
   const scrollRef = useRef<ScrollView>(null);
   const rowY = useRef<Record<string, number>>({});
+  const inputRefs = useRef<Record<string, TextInput | null>>({});
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const { gameId, roundId, readOnly } = route.params;
@@ -132,6 +133,18 @@ export function AddRoundScreen({ navigation, route }: Props) {
     }, Platform.OS === 'ios' ? 50 : 120);
   };
 
+  const selectPlayer = (playerId: string) => {
+    setActivePlayerId(playerId);
+    scrollToPlayer(playerId);
+    setTimeout(() => {
+      const input = inputRefs.current[playerId];
+      if (!input) return;
+      input.focus();
+      const len = (drafts[playerId]?.pointsText ?? '').length;
+      input.setSelection(0, len);
+    }, Platform.OS === 'ios' ? 50 : 120);
+  };
+
   const applyShortcut = (shortcut: 'S' | 'D' | 'MD' | 'B') => {
     if (!activePlayerId || locked) return;
     const kind = kindForShortcut(shortcut);
@@ -144,9 +157,7 @@ export function AddRoundScreen({ navigation, route }: Props) {
     setScore(activePlayerId, String(points), kind);
     const idx = activeIds.indexOf(activePlayerId);
     if (idx >= 0 && idx < activeIds.length - 1) {
-      const nextId = activeIds[idx + 1];
-      setActivePlayerId(nextId);
-      scrollToPlayer(nextId);
+      selectPlayer(activeIds[idx + 1]);
     }
   };
 
@@ -222,6 +233,13 @@ export function AddRoundScreen({ navigation, route }: Props) {
         <View style={styles.chipRow}>
           {game.playerIds
             .filter((id) => !game.eliminatedIds.includes(id) || id === dealerId)
+            .slice()
+            .sort((a, b) =>
+              byPlayerName(
+                { name: playersById[a]?.name ?? '' },
+                { name: playersById[b]?.name ?? '' },
+              ),
+            )
             .map((id) => (
               <PrimaryButton
                 key={id}
@@ -251,13 +269,13 @@ export function AddRoundScreen({ navigation, route }: Props) {
                   title={playersById[id]?.name ?? '?'}
                   variant={selected ? 'primary' : 'secondary'}
                   disabled={locked}
-                  onPress={() => {
-                    setActivePlayerId(id);
-                    scrollToPlayer(id);
-                  }}
+                  onPress={() => selectPlayer(id)}
                   style={styles.nameBtn}
                 />
                 <TextInput
+                  ref={(el) => {
+                    inputRefs.current[id] = el;
+                  }}
                   style={[
                     styles.scoreInput,
                     { backgroundColor: cellColor(d.kind) },
@@ -265,6 +283,7 @@ export function AddRoundScreen({ navigation, route }: Props) {
                   keyboardType="number-pad"
                   inputMode="numeric"
                   editable={!locked}
+                  selectTextOnFocus
                   value={d.pointsText}
                   onFocus={() => {
                     setActivePlayerId(id);
@@ -281,6 +300,7 @@ export function AddRoundScreen({ navigation, route }: Props) {
                     setScore(id, cleaned, kind);
                   }}
                   placeholder="0"
+                  placeholderTextColor={colors.muted}
                 />
               </View>
               {!locked && selected && (
@@ -352,6 +372,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     fontSize: 16,
     textAlign: 'right',
+    color: colors.text,
     backgroundColor: colors.bg,
   },
 });

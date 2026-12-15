@@ -7,6 +7,12 @@ export type Player = {
   name: string;
 };
 
+export type PlayerGroup = {
+  id: string;
+  name: string;
+  playerIds: string[];
+};
+
 export type Settings = {
   secretSeven: {
     bookMax: number;

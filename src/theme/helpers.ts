@@ -23,3 +23,17 @@ export function formatPct(value: number): string {
 export function gameTypeLabel(type: 'secret_seven' | 'jackpot'): string {
   return type === 'secret_seven' ? 'Secret Seven' : 'Jackpot';
 }
+
+export function byPlayerName(
+  a: { name: string },
+  b: { name: string },
+): number {
+  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+}
+
+export function byGroupName(
+  a: { name: string },
+  b: { name: string },
+): number {
+  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+}

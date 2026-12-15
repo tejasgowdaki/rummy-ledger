@@ -13,6 +13,7 @@ import {
   defaultGameName,
   Game,
   Player,
+  PlayerGroup,
   reentryStartingPoints,
   replayEliminations,
   Round,
@@ -23,11 +24,19 @@ import * as storage from '../storage/storage';
 type AppStoreValue = {
   ready: boolean;
   players: Player[];
+  groups: PlayerGroup[];
   settings: Settings;
   games: Game[];
   addPlayer: (name: string) => Promise<Player | null>;
-  updatePlayer: (id: string, name: string) => Promise<void>;
+  updatePlayer: (id: string, name: string) => Promise<boolean>;
   deletePlayer: (id: string) => Promise<void>;
+  createGroup: (name: string, playerIds: string[]) => Promise<PlayerGroup | null>;
+  updateGroup: (
+    id: string,
+    name: string,
+    playerIds: string[],
+  ) => Promise<boolean>;
+  deleteGroup: (id: string) => Promise<void>;
   updateSettings: (settings: Settings) => Promise<void>;
   createGame: (
     type: Game['type'],
@@ -46,22 +55,47 @@ type AppStoreValue = {
 
 const AppStoreContext = createContext<AppStoreValue | null>(null);
 
+function isUniqueName(
+  name: string,
+  players: Player[],
+  exceptId?: string,
+): boolean {
+  const lower = name.toLowerCase();
+  return !players.some(
+    (p) => p.id !== exceptId && p.name.toLowerCase() === lower,
+  );
+}
+
+function isUniqueGroupName(
+  name: string,
+  groups: PlayerGroup[],
+  exceptId?: string,
+): boolean {
+  const lower = name.toLowerCase();
+  return !groups.some(
+    (g) => g.id !== exceptId && g.name.toLowerCase() === lower,
+  );
+}
+
 export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [players, setPlayers] = useState<Player[]>([]);
+  const [groups, setGroups] = useState<PlayerGroup[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [games, setGames] = useState<Game[]>([]);
 
   useEffect(() => {
     (async () => {
-      const [p, s, g] = await Promise.all([
+      const [p, g, s, gamesList] = await Promise.all([
         storage.loadPlayers(),
+        storage.loadGroups(),
         storage.loadSettings(),
         storage.loadGames(),
       ]);
       setPlayers(p);
+      setGroups(g);
       setSettings(s);
-      setGames(g);
+      setGames(gamesList);
       setReady(true);
     })();
   }, []);
@@ -69,6 +103,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const persistPlayers = useCallback(async (next: Player[]) => {
     setPlayers(next);
     await storage.savePlayers(next);
+  }, []);
+
+  const persistGroups = useCallback(async (next: PlayerGroup[]) => {
+    setGroups(next);
+    await storage.saveGroups(next);
   }, []);
 
   const persistSettings = useCallback(async (next: Settings) => {
@@ -85,9 +124,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     async (name: string) => {
       const trimmed = name.trim();
       if (!trimmed) return null;
-      if (players.some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
-        return null;
-      }
+      if (!isUniqueName(trimmed, players)) return null;
       const player: Player = { id: createId(), name: trimmed };
       await persistPlayers([...players, player]);
       return player;
@@ -98,10 +135,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const updatePlayer = useCallback(
     async (id: string, name: string) => {
       const trimmed = name.trim();
-      if (!trimmed) return;
+      if (!trimmed) return false;
+      if (!isUniqueName(trimmed, players, id)) return false;
       await persistPlayers(
         players.map((p) => (p.id === id ? { ...p, name: trimmed } : p)),
       );
+      return true;
     },
     [players, persistPlayers],
   );
@@ -109,8 +148,58 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const deletePlayer = useCallback(
     async (id: string) => {
       await persistPlayers(players.filter((p) => p.id !== id));
+      await persistGroups(
+        groups.map((g) => ({
+          ...g,
+          playerIds: g.playerIds.filter((pid) => pid !== id),
+        })),
+      );
     },
-    [players, persistPlayers],
+    [players, groups, persistPlayers, persistGroups],
+  );
+
+  const createGroup = useCallback(
+    async (name: string, playerIds: string[]) => {
+      const trimmed = name.trim();
+      if (!trimmed) return null;
+      if (!isUniqueGroupName(trimmed, groups)) return null;
+      const uniqueIds = [...new Set(playerIds)].filter((id) =>
+        players.some((p) => p.id === id),
+      );
+      const group: PlayerGroup = {
+        id: createId(),
+        name: trimmed,
+        playerIds: uniqueIds,
+      };
+      await persistGroups([...groups, group]);
+      return group;
+    },
+    [groups, players, persistGroups],
+  );
+
+  const updateGroup = useCallback(
+    async (id: string, name: string, playerIds: string[]) => {
+      const trimmed = name.trim();
+      if (!trimmed) return false;
+      if (!isUniqueGroupName(trimmed, groups, id)) return false;
+      const uniqueIds = [...new Set(playerIds)].filter((pid) =>
+        players.some((p) => p.id === pid),
+      );
+      await persistGroups(
+        groups.map((g) =>
+          g.id === id ? { ...g, name: trimmed, playerIds: uniqueIds } : g,
+        ),
+      );
+      return true;
+    },
+    [groups, players, persistGroups],
+  );
+
+  const deleteGroup = useCallback(
+    async (id: string) => {
+      await persistGroups(groups.filter((g) => g.id !== id));
+    },
+    [groups, persistGroups],
   );
 
   const updateSettings = useCallback(
@@ -268,11 +357,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ready,
       players,
+      groups,
       settings,
       games,
       addPlayer,
       updatePlayer,
       deletePlayer,
+      createGroup,
+      updateGroup,
+      deleteGroup,
       updateSettings,
       createGame,
       renameGame,
@@ -287,11 +380,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [
       ready,
       players,
+      groups,
       settings,
       games,
       addPlayer,
       updatePlayer,
       deletePlayer,
+      createGroup,
+      updateGroup,
+      deleteGroup,
       updateSettings,
       createGame,
       renameGame,

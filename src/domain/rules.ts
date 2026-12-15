@@ -1,5 +1,5 @@
 import { SECRET_SEVEN_ROUNDS } from './defaults';
-import { Game, GameType, Settings } from './types';
+import { Game, GameType, PlayerTotals, Settings } from './types';
 
 export function isDoubledRound(type: GameType, roundNumber: number): boolean {
   if (type !== 'secret_seven') return false;
@@ -33,4 +33,27 @@ export function canAddRound(game: Game): boolean {
     if (active.length < 2) return false;
   }
   return true;
+}
+
+export function secretSevenReminder(
+  totals: PlayerTotals,
+  playerIds: string[],
+): Record<string, number | null> {
+  const result: Record<string, number | null> = {};
+  for (const id of playerIds) result[id] = null;
+  if (playerIds.length < 2) return result;
+
+  const ranked = [...playerIds].sort(
+    (a, b) => (totals[a] ?? 0) - (totals[b] ?? 0),
+  );
+
+  for (let i = 0; i < ranked.length - 1; i += 1) {
+    const currentId = ranked[i];
+    const nextId = ranked[i + 1];
+    const current = totals[currentId] ?? 0;
+    const next = totals[nextId] ?? 0;
+    result[currentId] = Math.floor((next - current) / 2);
+  }
+
+  return result;
 }

@@ -7,6 +7,7 @@ import {
   reentryStartingPoints,
   replayEliminations,
   resolveNextDealer,
+  secretSevenReminder,
   validateRoundScores,
 } from '../index';
 import { Game, Round } from '../types';
@@ -196,5 +197,27 @@ describe('jackpot eliminations and reentry', () => {
     }
     expect(game.rounds).toHaveLength(7);
     expect(game.status).toBe('finished');
+  });
+});
+
+describe('secretSevenReminder', () => {
+  it('floors half the gap to the next higher total for each player', () => {
+    const reminder = secretSevenReminder(
+      { p1: 25, p2: 50, p3: 80 },
+      ['p1', 'p2', 'p3'],
+    );
+    expect(reminder.p1).toBe(12);
+    expect(reminder.p2).toBe(15);
+    expect(reminder.p3).toBeNull();
+  });
+
+  it('gives 0 between tied totals', () => {
+    const reminder = secretSevenReminder(
+      { a: 40, b: 40, c: 70 },
+      ['a', 'b', 'c'],
+    );
+    expect(reminder.a).toBe(0);
+    expect(reminder.b).toBe(15);
+    expect(reminder.c).toBeNull();
   });
 });

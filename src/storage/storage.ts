@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_SETTINGS, defaultGameName } from '../domain/defaults';
-import { Game, Player, Settings } from '../domain/types';
+import { Game, Player, PlayerGroup, Settings } from '../domain/types';
 
 const KEYS = {
   players: '@rummy/players',
+  groups: '@rummy/groups',
   settings: '@rummy/settings',
   games: '@rummy/games',
 } as const;
@@ -16,6 +17,16 @@ export async function loadPlayers(): Promise<Player[]> {
 
 export async function savePlayers(players: Player[]): Promise<void> {
   await AsyncStorage.setItem(KEYS.players, JSON.stringify(players));
+}
+
+export async function loadGroups(): Promise<PlayerGroup[]> {
+  const raw = await AsyncStorage.getItem(KEYS.groups);
+  if (!raw) return [];
+  return JSON.parse(raw) as PlayerGroup[];
+}
+
+export async function saveGroups(groups: PlayerGroup[]): Promise<void> {
+  await AsyncStorage.setItem(KEYS.groups, JSON.stringify(groups));
 }
 
 export async function loadSettings(): Promise<Settings> {
